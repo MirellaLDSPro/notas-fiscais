@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 
-vi.mock("@/lib/redis", () => ({ getRedis: vi.fn(async () => null) }));
+vi.mock("@/lib/redis", () => ({
+  getRedis: vi.fn(async () => null),
+  redisCommand: <T,>(p: Promise<T>) => p,
+}));
 
 import { getRedis } from "@/lib/redis";
 import { hashPassword } from "@/lib/password";
