@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createHash } from "node:crypto";
-import { createClient, type RedisClientType } from "redis";
 import { pickLastThreeNotasWithItems } from "./db";
+import { getRedis } from "./redis";
 
 export type Receita = {
   nome: string;
@@ -76,33 +76,10 @@ const SCHEMA = {
 declare global {
   // eslint-disable-next-line no-var
   var __recipesCache: Map<string, ReceitasPayload> | undefined;
-  // eslint-disable-next-line no-var
-  var __recipesRedisPromise: Promise<RedisClientType | null> | undefined;
 }
 const memCache = (globalThis.__recipesCache ??= new Map<string, ReceitasPayload>());
 
 const CACHE_TTL_SECONDS = 60 * 60 * 24 * 30; // 30 dias
-
-async function getRedis(): Promise<RedisClientType | null> {
-  if (globalThis.__recipesRedisPromise) return globalThis.__recipesRedisPromise;
-  const url = process.env.REDIS_URL;
-  if (!url) {
-    globalThis.__recipesRedisPromise = Promise.resolve(null);
-    return globalThis.__recipesRedisPromise;
-  }
-  globalThis.__recipesRedisPromise = (async () => {
-    try {
-      const client: RedisClientType = createClient({ url });
-      client.on("error", (err) => console.error("[recipes] redis client error:", err));
-      await client.connect();
-      return client;
-    } catch (err) {
-      console.error("[recipes] redis connect falhou:", err);
-      return null;
-    }
-  })();
-  return globalThis.__recipesRedisPromise;
-}
 
 async function cacheGet(key: string): Promise<ReceitasPayload | null> {
   const r = await getRedis();
