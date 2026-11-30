@@ -1,4 +1,7 @@
+import { AuthError } from "next-auth";
+import { redirect } from "next/navigation";
 import { signIn } from "@/auth";
+import { ADMIN_PASSWORD_PROVIDER_ID, isAdminPasswordLoginEnabled } from "@/lib/adminLogin";
 
 export const dynamic = "force-dynamic";
 
@@ -8,10 +11,31 @@ export default async function LoginPage({
   searchParams: Promise<{ from?: string; error?: string }>;
 }) {
   const { from, error } = await searchParams;
+  const redirectTo = from || "/dashboard";
+  const adminLoginEnabled = isAdminPasswordLoginEnabled();
 
   async function login() {
     "use server";
-    await signIn("google", { redirectTo: from || "/dashboard" });
+    await signIn("google", { redirectTo });
+  }
+
+  async function loginAdmin(formData: FormData) {
+    "use server";
+    try {
+      await signIn(ADMIN_PASSWORD_PROVIDER_ID, {
+        email: formData.get("email"),
+        password: formData.get("password"),
+        redirectTo,
+      });
+    } catch (err) {
+      // Sucesso também "lança" (NEXT_REDIRECT) — só tratamos falhas de auth.
+      if (err instanceof AuthError) {
+        const qs = new URLSearchParams({ error: err.type });
+        if (from) qs.set("from", from);
+        redirect(`/login?${qs}`);
+      }
+      throw err;
+    }
   }
 
   return (
@@ -70,10 +94,57 @@ export default async function LoginPage({
             Entrar com Google
           </button>
         </form>
+        {adminLoginEnabled && (
+          <details style={{ marginTop: 20 }} open={error === "CredentialsSignin"}>
+            <summary style={{ cursor: "pointer", color: "#a3a3a3", fontSize: 13 }}>
+              Entrar com usuário e senha (admin)
+            </summary>
+            <form action={loginAdmin} style={{ marginTop: 12 }}>
+              <input
+                type="email"
+                name="email"
+                placeholder="usuário (e-mail)"
+                aria-label="Usuário (e-mail)"
+                autoComplete="username"
+                required
+                maxLength={254}
+                style={inputStyle}
+              />
+              <input
+                type="password"
+                name="password"
+                placeholder="senha"
+                aria-label="Senha"
+                autoComplete="current-password"
+                required
+                maxLength={1024}
+                style={{ ...inputStyle, marginBottom: 12 }}
+              />
+              <button
+                type="submit"
+                style={{
+                  width: "100%",
+                  padding: "10px 16px",
+                  fontSize: 14,
+                  fontWeight: 500,
+                  background: "transparent",
+                  color: "#fafafa",
+                  border: "1px solid #404040",
+                  borderRadius: 8,
+                  cursor: "pointer",
+                }}
+              >
+                Entrar
+              </button>
+            </form>
+          </details>
+        )}
         {error && (
           <p style={{ marginTop: 16, color: "#f87171", fontSize: 13 }}>
             {error === "AccessDenied"
               ? "Email não autorizado."
+              : error === "CredentialsSignin"
+              ? "Usuário ou senha inválidos. Se errou várias vezes, aguarde alguns minutos."
               : "Falha no login. Tente novamente."}
           </p>
         )}
@@ -81,3 +152,15 @@ export default async function LoginPage({
     </main>
   );
 }
+
+const inputStyle = {
+  width: "100%",
+  padding: "10px 12px",
+  marginBottom: 8,
+  fontSize: 14,
+  background: "#0a0a0a",
+  color: "#fafafa",
+  border: "1px solid #262626",
+  borderRadius: 6,
+  boxSizing: "border-box",
+} as const;

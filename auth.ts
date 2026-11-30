@@ -1,7 +1,12 @@
 import NextAuth from "next-auth";
+import Credentials from "next-auth/providers/credentials";
 import { redirect } from "next/navigation";
 import authConfig from "./auth.config";
 import { canViewAsOwner, ensureUserByEmail, getUserById } from "@/lib/db";
+import { isAdminEmail } from "@/lib/admin";
+import { ADMIN_PASSWORD_PROVIDER_ID, authorizeAdminLogin } from "@/lib/adminLogin";
+
+export { isAdminEmail };
 
 declare module "@auth/core/jwt" {
   interface JWT {
@@ -11,6 +16,21 @@ declare module "@auth/core/jwt" {
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
+  providers: [
+    ...authConfig.providers,
+    // Login alternativo por e-mail + senha, só para o admin (ver lib/adminLogin.ts).
+    // Fica aqui e não em auth.config.ts porque usa node:crypto/redis (não é Edge-safe);
+    // o middleware só precisa decodificar o JWT, não conhecer o provider.
+    Credentials({
+      id: ADMIN_PASSWORD_PROVIDER_ID,
+      name: "Admin (usuário e senha)",
+      credentials: {
+        email: { label: "Usuário (e-mail)", type: "email" },
+        password: { label: "Senha", type: "password" },
+      },
+      authorize: (credentials, request) => authorizeAdminLogin(credentials, request),
+    }),
+  ],
   callbacks: {
     async signIn({ user, profile }) {
       const email = (profile?.email ?? user?.email ?? "").toLowerCase();
@@ -40,21 +60,6 @@ export function userIdFromSession(
   if (!raw) return null;
   const n = Number(raw);
   return Number.isFinite(n) && n > 0 ? n : null;
-}
-
-function adminAllowlist(): Set<string> {
-  const raw = process.env.AUTH_ALLOWED_EMAILS ?? "";
-  return new Set(
-    raw
-      .split(",")
-      .map((e) => e.trim().toLowerCase())
-      .filter(Boolean)
-  );
-}
-
-export function isAdminEmail(email: string | null | undefined): boolean {
-  if (!email) return false;
-  return adminAllowlist().has(email.toLowerCase());
 }
 
 export async function requireAdmin(): Promise<{ userId: number; email: string }> {
