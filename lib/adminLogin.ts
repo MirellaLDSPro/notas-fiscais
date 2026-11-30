@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isAdminEmail } from "./admin";
 import { isValidPasswordHash, verifyPassword } from "./password";
-import { getRedis } from "./redis";
+import { getRedis, redisCommand } from "./redis";
 
 // Login alternativo por usuário (e-mail) + senha, restrito a UM admin.
 //
@@ -83,8 +83,8 @@ async function incr(key: string): Promise<number> {
   const r = await getRedis();
   if (r) {
     try {
-      const n = await r.incr(key);
-      if (n === 1) await r.expire(key, RATE_LIMIT_WINDOW_SECONDS);
+      const n = await redisCommand(r.incr(key));
+      if (n === 1) await redisCommand(r.expire(key, RATE_LIMIT_WINDOW_SECONDS));
       return n;
     } catch (err) {
       console.error("[adminLogin] redis incr falhou, usando memória:", err);
@@ -105,7 +105,7 @@ async function reset(key: string): Promise<void> {
   const r = await getRedis();
   if (r) {
     try {
-      await r.del(key);
+      await redisCommand(r.del(key));
     } catch (err) {
       console.error("[adminLogin] redis del falhou:", err);
     }
