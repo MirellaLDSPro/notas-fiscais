@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import QrScanButton from "./QrScanButton";
 import { TutorialVideoLink } from "./TutorialVideo";
+import { agruparEnvios, ehFoto, prepararFoto } from "@/lib/prepararFoto";
 
 type Summary = {
   numero: string;
@@ -53,34 +54,46 @@ export default function UploadDropzone() {
   const router = useRouter();
   const [drag, setDrag] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lendoFoto, setLendoFoto] = useState(false);
   const [results, setResults] = useState<UploadResult[]>([]);
   const [fallbackUrl, setFallbackUrl] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fotoRef = useRef<HTMLInputElement>(null);
 
   const sendFiles = async (files: FileList | File[]) => {
     const arr = Array.from(files);
     if (!arr.length || busy) return;
     setBusy(true);
     setResults([]);
-    try {
-      const form = new FormData();
-      for (const f of arr) form.append("file", f);
-      const res = await fetch("/api/upload", { method: "POST", body: form });
-      const data = (await res.json()) as { results?: UploadResult[]; error?: string };
-      if (data.results) {
-        setResults(data.results);
-        if (data.results.some((r) => r.status === "ok")) router.refresh();
-      } else {
-        setResults([{ name: "—", status: "error", error: data.error ?? "Erro." }]);
+    setFallbackUrl(null);
+    let algumaOk = false;
+    for (const grupo of agruparEnvios(arr)) {
+      const foto = ehFoto(grupo[0]);
+      setLendoFoto(foto);
+      let novos: UploadResult[];
+      try {
+        const form = new FormData();
+        for (const f of grupo) form.append("file", foto ? await prepararFoto(f) : f);
+        const res = await fetch("/api/upload", { method: "POST", body: form });
+        const data = (await res.json()) as { results?: UploadResult[]; error?: string };
+        novos = data.results ?? [{ name: "—", status: "error", error: data.error ?? "Erro." }];
+      } catch (err) {
+        novos = [
+          {
+            name: foto ? grupo[0].name : "—",
+            status: "error",
+            error: err instanceof Error ? err.message : "Erro.",
+          },
+        ];
       }
-    } catch (err) {
-      setResults([
-        { name: "—", status: "error", error: err instanceof Error ? err.message : "Erro." },
-      ]);
-    } finally {
-      setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
+      algumaOk ||= novos.some((r) => r.status === "ok");
+      setResults((prev) => [...prev, ...novos]);
     }
+    if (algumaOk) router.refresh();
+    setLendoFoto(false);
+    setBusy(false);
+    if (inputRef.current) inputRef.current.value = "";
+    if (fotoRef.current) fotoRef.current.value = "";
   };
 
   const buscarNota = async (input: string) => {
@@ -142,7 +155,7 @@ export default function UploadDropzone() {
         Enviar cupom fiscal (NFC-e)
       </h3>
       <p style={{ fontSize: 12, color: C.muted, margin: "0 0 8px" }}>
-        Arraste o PDF da NFC-e (o mesmo formato do site da Fazenda SP) ou clique para escolher.
+        Arraste uma foto do cupom ou o PDF da NFC-e (o mesmo formato do site da Fazenda SP), ou clique para escolher.
       </p>
       <div style={{ marginBottom: 14 }}>
         <TutorialVideoLink />
@@ -173,19 +186,53 @@ export default function UploadDropzone() {
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf,.pdf,.mht,.mhtml,multipart/related,message/rfc822,.xlsx,.xls,.csv"
+          accept="image/*,.heic,.heif,application/pdf,.pdf,.mht,.mhtml,multipart/related,message/rfc822,.xlsx,.xls,.csv"
           multiple
           hidden
           disabled={busy}
           onChange={(e) => e.target.files && sendFiles(e.target.files)}
         />
         <div style={{ fontSize: 14, color: C.ink, marginBottom: 4 }}>
-          {busy ? "Processando…" : "Solte aqui ou clique para selecionar"}
+          {lendoFoto ? "Lendo a foto… pode levar uns 20 segundos" : busy ? "Processando…" : "Solte aqui ou clique para selecionar"}
         </div>
         <div style={{ fontSize: 11, color: C.muted, fontFamily: "monospace" }}>
-          PDF · MHT (página salva) · XLSX · CSV
+          FOTO · PDF · MHT (página salva) · XLSX · CSV
         </div>
       </label>
+
+      <input
+        ref={fotoRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        disabled={busy}
+        onChange={(e) => e.target.files && sendFiles(e.target.files)}
+      />
+      <button
+        type="button"
+        onClick={() => fotoRef.current?.click()}
+        disabled={busy}
+        style={{
+          background: C.panel2,
+          color: C.ink,
+          border: `1px solid ${C.line}`,
+          borderRadius: 10,
+          padding: "10px 14px",
+          fontSize: 13,
+          fontWeight: 600,
+          cursor: busy ? "wait" : "pointer",
+          width: "100%",
+          marginTop: 8,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+        }}
+      >
+        <span aria-hidden style={{ fontSize: 16 }}>🧾</span>
+        Fotografar o cupom
+      </button>
 
       <QrScanButton onDetect={(url) => buscarNota(url)} />
 

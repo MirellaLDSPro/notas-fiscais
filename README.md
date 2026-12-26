@@ -73,11 +73,16 @@ A URL `https://*.ngrok-free.dev` já está liberada em `allowedDevOrigins`. Abra
 | **MHT/MHTML** (`.mht`, `.mhtml`) | Idem PDF | Página da NFC-e salva pelo browser |
 | **XLSX** (`.xlsx`) | Cabeçalho + **itens detalhados** (sem chave de acesso, sem endereço) | Planilha consolidada manualmente |
 | **CSV NFP** (`.csv`) | **Só cabeçalho** + créditos da Nota Fiscal Paulista (sem itens, sem endereço) | "Consulta NFP" do portal da Fazenda SP, UTF-16 LE |
+| **Foto** (`.jpg`, `.png`, `.webp`, `.heic`, `.avif`, `.gif`, `.bmp`) | Cabeçalho + **itens detalhados**, lidos por IA (`fonte: "CLAUDE"`). Sem endereço | Foto do cupom tirada no celular |
 | **PDF-foto** | Idem PDF, via fallback IA (`fonte: "CLAUDE"`) | Foto do papel fiscal embrulhada em PDF (WhatsApp, scanner) |
 
 ### Fallback de parse por IA
 
 Quando o parser regex não identifica os campos obrigatórios de uma NFC-e em PDF (cenário típico: foto do papel sem camada de texto), o backend tenta automaticamente um parse completo via **Claude Haiku 4.5** (`lib/ocrNfce.ts → parseNfceViaClaude`). Se a IA conseguir extrair emitente + data + valor + ao menos 1 item, a nota entra na base normalmente com `fonte = 'CLAUDE'`. Caso contrário, vira registro em `notas_erros` com whatever a IA conseguiu garimpar — visível em `/admin/erros`.
+
+### Leitura de foto do cupom
+
+O botão "Fotografar o cupom" (ou o envio de uma imagem) manda a foto direto para o Claude Haiku 4.5 (`lib/ocrNfce.ts → parseNfceFotoViaClaude`). O navegador converte a imagem para JPG e reduz para até 3200px antes do envio (`lib/prepararFoto.ts`), por causa do limite de 4,5 MB por request da Vercel. HEIC (iPhone) usa o pacote `heic-to`, baixado só quando o navegador não abre o formato sozinho. A API em si só aceita JPG/PNG/WebP. O servidor divide fotos altas em partes com sobreposição (`lib/fotoNota.ts`), porque o modelo reduz cada imagem para ~1,2 megapixel e um cupom comprido ficaria ilegível. A chave de acesso só é gravada se o dígito verificador conferir. Precisa de `ANTHROPIC_API_KEY`.
 
 ### Feature flags e cache
 
@@ -119,7 +124,7 @@ Erros de parse também são deduplicados por usuário: por `chave_acesso` quando
 | `/compartilhar` | auth | Gerencia quem tem acesso de leitura ao seu relatório (adicionar/remover por email). |
 | `/contato` | auth | Página estática com canais de contato. |
 | `/admin` | admin | Painel administrativo: KPIs globais, lista de usuários (reset/excluir), atividade recente, contadores de erros e notas parseadas por IA. Restrito a emails em `AUTH_ALLOWED_EMAILS`. |
-| `/admin/erros` | admin | Duas seções: (1) notas que o Claude conseguiu parsear quando o regex falhou — precisam de revisão dos dígitos; (2) falhas totais (nem regex nem IA conseguiram), com dados parciais extraídos. |
+| `/admin/erros` | admin | Duas seções: (1) notas lidas por IA (fotos e PDFs que o regex não leu) — precisam de revisão dos dígitos, e dá para transferir ou **excluir** cada uma; (2) falhas totais (nem regex nem IA conseguiram), com dados parciais extraídos. |
 
 ### Compartilhamento de relatórios
 
@@ -140,7 +145,7 @@ Compartilhar com email que ainda não logou é aceito — quando essa pessoa ent
 | Método | Rota | O que faz |
 | --- | --- | --- |
 | `GET` | `/api/notas` | Retorna todas as notas com itens aninhados (`force-dynamic`). |
-| `POST` | `/api/upload` | Multipart com campo `file` (1 ou mais). Detecta tipo por extensão (`.pdf`/`.mht`/`.mhtml` / `.xlsx`/`.xls` / `.csv`) e roteia para o parser correspondente. PDFs também upsertam estabelecimento via parser local. Em PDFs que o regex não consegue ler, tenta o fallback via Claude (`lib/ocrNfce.ts`) — sucesso insere com `fonte='CLAUDE'`, falha registra em `notas_erros`. |
+| `POST` | `/api/upload` | Multipart com campo `file` (1 ou mais). Fotos (JPG/PNG/WebP) são reconhecidas pelo conteúdo e lidas por IA; o resto é detectado por extensão (`.pdf`/`.mht`/`.mhtml` / `.xlsx`/`.xls` / `.csv`) e roteia para o parser correspondente. PDFs também upsertam estabelecimento via parser local. Em PDFs que o regex não consegue ler, tenta o fallback via Claude (`lib/ocrNfce.ts`) — sucesso insere com `fonte='CLAUDE'`, falha registra em `notas_erros`. |
 | `GET` | `/api/recipes` | Server-side: lê últimas 3 notas com itens, chama Claude, retorna `{payload, cached}`. `?force=1` ignora o cache de processo. |
 | `GET` / `POST` | `/api/estabelecimentos/sync` | Itera CNPJs sem registro de endereço, consulta `brasilapi.com.br/api/cnpj/v1/{cnpj}` (sequencial, 500 ms de delay) e popula `estabelecimentos` com `fonte: "BRASIL_API"`. |
 
@@ -322,7 +327,6 @@ dashboard-app/
 Itens com infraestrutura já no DB, esperando UI/serviço externo:
 
 - **Mapa de estabelecimentos**: campos `latitude` / `longitude` em `estabelecimentos` estão prontos. Falta (a) geocoder (Nominatim/OSM grátis ou Mapbox) e (b) componente de mapa (Leaflet).
-- **Leitor de QR Code → cadastra nota**: hoje o scanner ainda só redireciona pro portal da Fazenda. O **OCR via IA de foto já existe** para uploads PDF (`lib/ocrNfce.ts` — extrai todos os campos com `fonte='CLAUDE'`); falta canalizar o frame da câmera do `QrScanButton` por esse mesmo pipeline em vez de só abrir o portal.
 
 ## Troubleshooting
 
