@@ -1475,6 +1475,13 @@ export async function searchNotasParsedByClaude(query: string, limit = 100): Pro
   }));
 }
 
+/** Apaga uma nota; itens e histórico de transferência saem junto (ON DELETE CASCADE). */
+export async function deleteNota(id: number): Promise<boolean> {
+  await ready();
+  const rows = (await sql()`DELETE FROM notas WHERE id = ${id} RETURNING id`) as Array<{ id: number }>;
+  return rows.length > 0;
+}
+
 export async function deleteUserNotas(userId: number): Promise<number> {
   await ready();
   const rows = (await sql()`

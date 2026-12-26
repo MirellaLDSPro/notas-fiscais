@@ -62,18 +62,13 @@ de `preco_medio` já existe (`getListaCompras` em `lib/db.ts` e exibição em
 sinalização visual — comparar a última `vu` observada com a média e marcar
 quando estiver acima de um threshold. Sem dependência forte do item 1.
 
-### 7. QR Scan → upload direto via IA
-O `QrScanButton` hoje só redireciona pro portal da Fazenda. O **OCR de foto
-via Claude já está implementado** (`lib/ocrNfce.ts → parseNfceViaClaude`,
-usado no fallback de upload PDF). Falta canalizar o frame da câmera (ou foto
-tirada) pelo mesmo pipeline em vez de só abrir o portal — usuário aponta a
-câmera, foto vira PDF (ou imagem direta), o backend chama Claude e a nota
-entra com `fonte='CLAUDE'`.
-
 ---
 
 ## Concluído
 
+- **Foto do cupom → nota** (`lib/fotoNota.ts`, `lib/prepararFoto.ts`, RF19).
+  Imagem no upload (HEIC e outros viram JPG no navegador) e botão "Fotografar o cupom"; lida pelo Claude Haiku
+  4.5 e salva com `fonte='CLAUDE'`.
 - **Fallback de parse de NFC-e via IA** (`lib/ocrNfce.ts`, RF19). Quando o
   parser regex de PDF falha (foto em PDF, layout não suportado), o backend
   chama Claude Haiku 4.5 pra extrair todos os campos. Sucesso vira nota

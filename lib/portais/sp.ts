@@ -26,7 +26,7 @@ function portalPorHost(hostname: string): PortalUF | null {
 
 export type ChaveResolvida = { chave: string; uf: string; url: string | null; ufSuportada: boolean };
 
-function digitoVerificadorOk(chave: string): boolean {
+export function digitoVerificadorOk(chave: string): boolean {
   if (chave.length !== 44 || !/^\d{44}$/.test(chave)) return false;
   const base = chave.slice(0, 43);
   const dv = Number(chave[43]);

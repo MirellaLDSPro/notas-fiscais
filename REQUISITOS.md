@@ -18,7 +18,7 @@ receitas com IA a partir dos produtos comprados.
 
 | ID | Requisito |
 | --- | --- |
-| RF01 | O sistema deve aceitar upload de **PDF de NFC-e**, **XLSX** consolidado e **CSV NFP** (UTF-16) e gravar cada nota com seus itens. |
+| RF01 | O sistema deve aceitar upload de **foto do cupom** (JPG/PNG/WebP; HEIC e outros formatos são convertidos no navegador), **PDF de NFC-e**, **XLSX** consolidado e **CSV NFP** (UTF-16) e gravar cada nota com seus itens. |
 | RF02 | Deve detectar e ignorar uploads duplicados pela `chave_acesso` (44 dígitos) ou pelo par `(cnpj, numero)`. |
 | RF03 | Deve permitir leitura de **QR Code** do cupom via câmera para abrir o portal oficial da Fazenda na URL contida no QR. |
 | RF04 | Deve exibir, na home `/`, KPIs de gasto total, gasto por compra e por mês, e gráfico mensal clicável que abre o detalhe de notas do mês. |
@@ -36,8 +36,8 @@ receitas com IA a partir dos produtos comprados.
 | RF16 | O recebedor de uma grant deve ver os relatórios disponíveis num combobox com busca no fim do menu. Selecionar abre `/dashboard`, `/precos` ou `/lista-compras` com `?owner=<id>`. |
 | RF17 | Em modo de visualização compartilhada (`?owner=<id>`), o servidor deve verificar a grant via `canViewAsOwner(viewerEmail, ownerId)` antes de servir os dados do dono; falha redireciona para a rota base. Mutations (upload) ficam bloqueadas no client (escondidas) e devem ser bloqueadas no server caso a rota receba dados de escrita. |
 | RF18 | A página `/receitas` não participa do compartilhamento — fica oculta do menu em modo viewing. |
-| RF19 | Quando o parser regex de NFC-e em PDF falhar, o sistema deve tentar um **fallback automático via Claude Haiku 4.5** (parse completo: emitente, CNPJ, data, valor, itens, chave). Sucesso = nota entra na base com `fonte='CLAUDE'`. Falha = registra em `notas_erros` com os dados parciais extraídos pela IA. |
-| RF20 | O painel `/admin/erros` deve listar, para administradores, (a) notas parseadas por IA — para revisão de dígitos — e (b) falhas totais com dados parciais. Erros são deduplicados por usuário (chave de acesso, senão SHA-256 do arquivo). |
+| RF19 | Fotos do cupom são lidas direto pelo **Claude Haiku 4.5**. Quando o parser regex de NFC-e em PDF falhar, o sistema deve tentar um **fallback automático via Claude Haiku 4.5** (parse completo: emitente, CNPJ, data, valor, itens, chave). Sucesso = nota entra na base com `fonte='CLAUDE'`. Falha = registra em `notas_erros` com os dados parciais extraídos pela IA. |
+| RF20 | O painel `/admin/erros` deve listar, para administradores, (a) notas parseadas por IA — para revisão de dígitos, com opção de excluir uma nota — e (b) falhas totais com dados parciais. Erros são deduplicados por usuário (chave de acesso, senão SHA-256 do arquivo). |
 | RF21 | O sistema deve expor um **sistema de feature flags** (`lib/featureFlags.ts`) com gates por usuário. Regra atual: `receitas` é true para admins (via `AUTH_ALLOWED_EMAILS`) OU para usuários com `users.flags.receitas = true` no banco. Aplicada em 3 camadas (menu, página, API). Mudanças no flag por usuário não exigem redeploy nem alteração de env var. |
 | RF22 | O administrador deve poder habilitar/desabilitar feature flags por usuário direto em `/admin`, com 1 clique. Toggle persiste em `users.flags` JSONB e revalida o menu do alvo imediatamente. |
 | RF23 | Quando `REDIS_URL` estiver configurada, o cache de receitas deve persistir no Redis (TTL 30 dias) para sobreviver a cold starts de serverless. Falhas do Redis caem transparentemente para o cache em memória (Map) sem propagar erro ao usuário. |

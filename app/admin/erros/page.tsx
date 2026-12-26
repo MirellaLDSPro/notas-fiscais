@@ -11,6 +11,7 @@ import {
 } from "@/lib/db";
 
 // client components
+import DeleteNotaModal from "@/components/DeleteNotaModal";
 import TransferNotaModal from "@/components/TransferNotaModal";
 
 export const dynamic = "force-dynamic";
@@ -191,7 +192,7 @@ export default async function AdminErrosPage({
           Parseadas pelo Claude ({claudeNotas.length})
         </div>
         <p style={{ color: C.muted, fontSize: 12, margin: "0 0 10px" }}>
-          Notas que o parser regex não conseguiu ler, mas o Claude extraiu via IA.
+          Fotos de cupom e notas que o parser regex não conseguiu ler, extraídas via IA.
           Já estão na base — mas revise os dígitos (chave de acesso, valores) porque o OCR pode errar.
         </p>
         <div style={{ ...card, marginBottom: 30 }}>
@@ -213,7 +214,7 @@ export default async function AdminErrosPage({
             <div>Emitente · Nº · detalhes</div>
             <div style={{ textAlign: "right" }}>Valor</div>
             <div style={{ width: 130, textAlign: "right" }}>Quando</div>
-            <div style={{ width: 110, textAlign: "right" }}>Ação</div>
+            <div style={{ width: 170, textAlign: "right" }}>Ação</div>
           </div>
           {claudeNotas.length === 0 && (
             <div style={{ padding: 22, color: C.muted, fontSize: 13, textAlign: "center" }}>
@@ -262,11 +263,12 @@ export default async function AdminErrosPage({
               >
                 {n.createdAt.slice(0, 16).replace("T", " ")}
               </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", width: 110 }}>
+              <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, width: 170 }}>
                 {/* client component button/modal */}
                 {/* eslint-disable-next-line @next/next/no-typos */}
                 {/* @ts-ignore-next-line */}
                 <TransferNotaModal notaId={n.id} ownerEmail={n.userEmail} />
+                <DeleteNotaModal nota={n} />
               </div>
             </div>
           ))}

@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ParsedNota } from "./db";
+import { dividirFoto, normalizarNotaDeFoto, type ImagemMediaType } from "./fotoNota";
 
 const ITEM_SCHEMA = {
   type: "object",
@@ -49,7 +50,7 @@ const SCHEMA = {
   additionalProperties: false,
 } as const;
 
-const SYSTEM = `Você lê cupons fiscais brasileiros (NFC-e e SAT) a partir de PDFs — incluindo PDFs que são apenas fotos do papel. Sua tarefa: extrair todos os campos da nota com fidelidade.
+const SYSTEM = `Você lê cupons fiscais brasileiros (NFC-e e SAT) a partir de fotos do papel ou de PDFs — incluindo PDFs que são apenas fotos do papel. Sua tarefa: extrair todos os campos da nota com fidelidade.
 
 Regras:
 - Use null em qualquer campo que não consiga ler com confiança. Não invente dígitos, valores ou nomes.
@@ -71,7 +72,8 @@ export type PartialNotaData = {
 
 export type ClaudeParseResult =
   | { ok: true; nota: ParsedNota }
-  | { ok: false; partial: PartialNotaData };
+  // indisponivel: a IA nem chegou a ler (sem chave de API ou falha na chamada).
+  | { ok: false; partial: PartialNotaData; indisponivel?: boolean };
 
 const EMPTY_PARTIAL: PartialNotaData = {
   numero: null,
@@ -171,7 +173,7 @@ async function callClaude(
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   const response = await client.messages.parse({
     model: "claude-haiku-4-5",
-    max_tokens: 4096,
+    max_tokens: 16000,
     system: SYSTEM,
     messages: [{ role: "user", content: userContent as any }],
     output_config: {
@@ -182,7 +184,7 @@ async function callClaude(
 }
 
 export async function parseNfceViaClaude(buf: Buffer, mediaType = "application/pdf"): Promise<ClaudeParseResult> {
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, partial: EMPTY_PARTIAL };
+  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, partial: EMPTY_PARTIAL, indisponivel: true };
 
   try {
     const parsed = await callClaude([
@@ -195,7 +197,7 @@ export async function parseNfceViaClaude(buf: Buffer, mediaType = "application/p
     return buildClaudeResult(parsed);
   } catch (err) {
     console.error("[parseNfceViaClaude] falha na chamada Claude:", err);
-    return { ok: false, partial: EMPTY_PARTIAL };
+    return { ok: false, partial: EMPTY_PARTIAL, indisponivel: true };
   }
 }
 
@@ -203,7 +205,7 @@ export async function parseNfceViaClaude(buf: Buffer, mediaType = "application/p
 // A API da Anthropic só aceita application/pdf em document blocks, então documentos
 // HTML/MHT precisam ir como texto.
 export async function parseNfceTextViaClaude(text: string): Promise<ClaudeParseResult> {
-  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, partial: EMPTY_PARTIAL };
+  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, partial: EMPTY_PARTIAL, indisponivel: true };
 
   try {
     const parsed = await callClaude([
@@ -213,6 +215,41 @@ export async function parseNfceTextViaClaude(text: string): Promise<ClaudeParseR
     return buildClaudeResult(parsed);
   } catch (err) {
     console.error("[parseNfceTextViaClaude] falha na chamada Claude:", err);
+    return { ok: false, partial: EMPTY_PARTIAL, indisponivel: true };
+  }
+}
+
+/** Foto do cupom (JPEG/PNG/WebP). Fotos altas vão em partes; ver lib/fotoNota.ts. */
+export async function parseNfceFotoViaClaude(
+  buf: Buffer,
+  mediaType: ImagemMediaType
+): Promise<ClaudeParseResult> {
+  if (!process.env.ANTHROPIC_API_KEY) return { ok: false, partial: EMPTY_PARTIAL, indisponivel: true };
+
+  let partes;
+  try {
+    partes = await dividirFoto(buf, mediaType);
+  } catch (err) {
+    console.error("[parseNfceFotoViaClaude] imagem inválida:", err);
     return { ok: false, partial: EMPTY_PARTIAL };
+  }
+
+  const instrucao =
+    partes.length > 1
+      ? "As imagens acima são partes consecutivas do MESMO cupom, de cima para baixo, com uma pequena sobreposição. Um item que aparece no fim de uma parte e no começo da seguinte é o mesmo item: conte uma vez só. Extraia todos os campos deste cupom fiscal brasileiro."
+      : "Extraia todos os campos deste cupom fiscal brasileiro.";
+  try {
+    const parsed = await callClaude([
+      ...partes.map((p) => ({
+        type: "image",
+        source: { type: "base64", media_type: p.mediaType, data: p.data.toString("base64") },
+      })),
+      { type: "text", text: instrucao },
+    ]);
+    const result = buildClaudeResult(parsed);
+    return result.ok ? { ok: true, nota: normalizarNotaDeFoto(result.nota) } : result;
+  } catch (err) {
+    console.error("[parseNfceFotoViaClaude] falha na chamada Claude:", err);
+    return { ok: false, partial: EMPTY_PARTIAL, indisponivel: true };
   }
 }

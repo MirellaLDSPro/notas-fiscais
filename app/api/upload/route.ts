@@ -5,7 +5,13 @@ import { NotaParseError, parseNfcePdf } from "@/lib/parseNfce";
 import { extractHtmlPart, parseMhtNfceBuffer } from "@/lib/parseMhtNfce";
 import { parseXlsxBuffer } from "@/lib/parseXlsx";
 import { parseNfpCsvBuffer } from "@/lib/parseNfpCsv";
-import { parseNfceTextViaClaude, parseNfceViaClaude } from "@/lib/ocrNfce";
+import {
+  parseNfceFotoViaClaude,
+  parseNfceTextViaClaude,
+  parseNfceViaClaude,
+  type PartialNotaData,
+} from "@/lib/ocrNfce";
+import { detectarImagem, type ImagemMediaType } from "@/lib/fotoNota";
 import {
   recordNotaErro,
   upsertEstabelecimento,
@@ -14,6 +20,8 @@ import {
 } from "@/lib/db";
 
 export const runtime = "nodejs";
+// A leitura de foto pela IA leva uns 20s.
+export const maxDuration = 60;
 
 type FileSummary = {
   numero: string;
@@ -34,13 +42,36 @@ type FileResult = {
   chave_acesso?: string | null;
 };
 
+class FotoIlegivelError extends Error {
+  constructor(message: string, readonly partial: PartialNotaData) {
+    super(message);
+    this.name = "FotoIlegivelError";
+  }
+}
+
+async function parseFoto(buf: Buffer, mediaType: ImagemMediaType): Promise<ParsedNota> {
+  const res = await parseNfceFotoViaClaude(buf, mediaType);
+  if (res.ok) return res.nota;
+  throw new FotoIlegivelError(
+    res.indisponivel
+      ? "A leitura de fotos está indisponível agora. Tente mais tarde ou escaneie o QR Code da nota."
+      : "Não consegui ler a nota nesta foto. Tente de novo com o cupom inteiro, reto e bem iluminado, ou escaneie o QR Code.",
+    res.partial
+  );
+}
+
 async function parseFile(name: string, buf: Buffer): Promise<ParsedNota[]> {
+  const imagem = detectarImagem(buf);
+  if (imagem === "heic") {
+    throw new Error("Foto em HEIC não é suportada aqui. Exporte como JPG e envie de novo.");
+  }
+  if (imagem) return [await parseFoto(buf, imagem)];
   const lower = name.toLowerCase();
   if (lower.endsWith(".pdf")) return [await parseNfcePdf(buf)];
   if (lower.endsWith(".mht") || lower.endsWith(".mhtml")) return [parseMhtNfceBuffer(buf)];
   if (lower.endsWith(".xlsx") || lower.endsWith(".xls")) return parseXlsxBuffer(buf);
   if (lower.endsWith(".csv")) return parseNfpCsvBuffer(buf);
-  throw new Error("Tipo de arquivo não suportado. Use PDF, MHT, XLSX ou CSV.");
+  throw new Error("Tipo de arquivo não suportado. Use foto (JPG/PNG), PDF, MHT, XLSX ou CSV.");
 }
 
 export async function POST(request: Request) {
@@ -97,14 +128,15 @@ export async function POST(request: Request) {
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : "Erro ao processar.";
         const hint = err instanceof NotaParseError ? err.hint : {};
-        console.error(`[upload] regex falhou para ${name}:`, errorMessage);
+        console.error(`[upload] leitura falhou para ${name}:`, errorMessage);
 
-        let partial: Record<string, unknown> | null = null;
+        let partial: Record<string, unknown> | null =
+          err instanceof FotoIlegivelError ? { ...err.partial } : null;
 
         // Attempt Claude fallback for any supported file type
         const ext = name.toLowerCase().split('.').pop() || '';
         const supportedExts = ['pdf','mht','mhtml'];
-        if (supportedExts.includes(ext)) {
+        if (supportedExts.includes(ext) && !detectarImagem(buf)) {
           let claude;
           if (ext === 'mht' || ext === 'mhtml') {
             // A Anthropic só aceita PDF em document blocks; extraímos o HTML do
