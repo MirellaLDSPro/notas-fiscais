@@ -41,6 +41,7 @@ receitas com IA a partir dos produtos comprados.
 | RF21 | O sistema deve expor um **sistema de feature flags** (`lib/featureFlags.ts`) com gates por usuário. Regra atual: `receitas` é true para admins (via `AUTH_ALLOWED_EMAILS`) OU para usuários com `users.flags.receitas = true` no banco. Aplicada em 3 camadas (menu, página, API). Mudanças no flag por usuário não exigem redeploy nem alteração de env var. |
 | RF22 | O administrador deve poder habilitar/desabilitar feature flags por usuário direto em `/admin`, com 1 clique. Toggle persiste em `users.flags` JSONB e revalida o menu do alvo imediatamente. |
 | RF23 | Quando `REDIS_URL` estiver configurada, o cache de receitas deve persistir no Redis (TTL 30 dias) para sobreviver a cold starts de serverless. Falhas do Redis caem transparentemente para o cache em memória (Map) sem propagar erro ao usuário. |
+| RF24 | O site deve ser **instalável na tela inicial** do celular (PWA), abrindo em tela cheia no `/dashboard`. O convite aparece no painel (dispensável, lembrado por aparelho) e no menu; some quando já está instalado e não aparece no computador. |
 
 ## 3. Requisitos não funcionais
 
@@ -144,7 +145,8 @@ notas_erros (id, user_id FK → users, nome_arquivo, erro,
 
 ## 6. Restrições / fora de escopo
 
-- **Sem app mobile nativo.** PWA-friendly via browser; QR scanner usa
+- **Sem app mobile nativo.** O site é instalável na tela inicial (RF24), mas
+  precisa de internet; QR scanner usa
   `getUserMedia` (precisa HTTPS).
 - **Sem moderação ou rate-limit no cadastro.** Qualquer Google account loga;
   workspace fica isolado, mas não há proteção contra criação massiva de

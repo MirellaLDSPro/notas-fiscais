@@ -13,6 +13,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import UploadDropzone from "./UploadDropzone";
+import { CartaoInstalar } from "./InstalarApp";
 import { TutorialVideoInline } from "./TutorialVideo";
 import ViewingAsBanner from "./ViewingAsBanner";
 
@@ -297,6 +298,7 @@ export default function Dashboard({
           </p>
           {!readOnly && <TutorialVideoInline />}
           {!readOnly && <UploadDropzone />}
+          {!readOnly && <CartaoInstalar />}
         </div>
       </div>
     );
@@ -442,6 +444,7 @@ export default function Dashboard({
         {viewingAs && <ViewingAsBanner viewingAs={viewingAs} exitHref="/dashboard" />}
 
         {!readOnly && <UploadDropzone />}
+        {!readOnly && <CartaoInstalar />}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 24 }}>
           {kpis.map((k, i) => (

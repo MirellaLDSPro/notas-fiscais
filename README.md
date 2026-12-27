@@ -65,6 +65,12 @@ ngrok http 3000
 
 A URL `https://*.ngrok-free.dev` já está liberada em `allowedDevOrigins`. Abra a URL pública do ngrok no celular.
 
+### Instalar na tela inicial (PWA)
+
+O site pode ser instalado como aplicativo. `app/manifest.ts` define nome, cores e ícones; `app/InstalarApp.tsx` mostra o convite no painel e no menu, só em celular ou tablet: botão nativo no Android e passo a passo no iPhone, que não permite botão. Não há service worker, então **não funciona sem internet**.
+
+O desenho do ícone é `app/icon.svg`. Se mudar, gere de novo `public/icon-192.png`, `public/icon-512.png` e `app/apple-icon.png` (180 px).
+
 ## Fontes de dados aceitas
 
 | Formato | O que traz | Origem típica |
@@ -268,6 +274,8 @@ dashboard-app/
 │   ├── Dashboard.tsx           # client: KPIs, gráficos, tabelas
 │   ├── UploadDropzone.tsx      # drag&drop + scanner button
 │   ├── QrScanButton.tsx        # leitor de QR Code (camera)
+│   ├── InstalarApp.tsx         # client: convite para instalar na tela inicial
+│   ├── manifest.ts             # manifesto do PWA (/manifest.webmanifest)
 │   ├── MonthNotasModal.tsx     # modal de notas do mês selecionado
 │   ├── Menu.tsx                # menu sandwich flutuante
 │   ├── SearchableSelect.tsx    # combobox usado em /precos
