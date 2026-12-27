@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Menu from "./Menu";
@@ -20,6 +20,12 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Painel NFC-e",
   description: "Dashboard de cupons fiscais (NFC-e) com upload de PDF.",
+  // Instalado no iPhone: abre sem a barra do Safari e com a barra de status escura.
+  appleWebApp: { capable: true, title: "Painel NFC-e", statusBarStyle: "black" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0d0f0e",
 };
 
 export default async function RootLayout({

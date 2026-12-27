@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import SearchableSelect from "./SearchableSelect";
+import { ItemMenuInstalar } from "./InstalarApp";
 import type { FeatureFlags } from "@/lib/featureFlags";
 
 const C = {
@@ -177,6 +178,7 @@ export default function Menu({
               width: "min(320px, 88vw)",
               height: "100%",
               padding: "20px 18px",
+              overflowY: "auto",
               display: "flex",
               flexDirection: "column",
               gap: 6,
@@ -294,6 +296,8 @@ export default function Menu({
                 </Link>
               );
             })}
+
+            <ItemMenuInstalar />
 
             {sharedWithMe.length > 0 && (
               <div style={{ marginTop: 18 }}>
